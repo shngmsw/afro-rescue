@@ -2634,6 +2634,7 @@ function render(t,dt,blend=1){
  else{gl.clear();if(play.prologue){paint(voidWorld.back,voidWorld);gl.clearDepth()}paintAll(play.world)}
  if(s&&s.age>=SHIFT.seconds){heal(s.from);play.shift=null}
 }
+const INVITE=COARSE?'タップして始める':'クリック、またはキーを押して始める';
 let last=0,debt=0;
 function frame(now){
  requestAnimationFrame(frame);
@@ -2646,7 +2647,7 @@ function frame(now){
   if(playing&&t>=DURATION)setMode('ended');
  }
  $('songline').style.transform='scaleX('+(asleep?play.mode==='waiting'?mixer.loaded:0:Math.min(1,t/DURATION))+')';
- if(play.mode==='waiting'&&mixer.loaded<1)$('prompt').textContent='読み込み中 '+Math.floor(mixer.loaded*100)+'%';
+ if(play.mode==='waiting')$('prompt').textContent=mixer.loaded<1?'読み込み中 '+Math.floor(mixer.loaded*100)+'%':INVITE;
  render(t,play.mode==='paused'?0:dt,debt/STEP);
  if(playing)STEMS.forEach(({part},i)=>{const icon=$('parts').children[i];icon.style.opacity=mixer.opened[part]?.62+.38*level(part,t):.24;icon.classList.toggle('got',Boolean(mixer.opened[part]))});
  if(asleep)warmups.shift()?.();
@@ -2671,7 +2672,7 @@ $('chapters').onclick=()=>toggle('chapterPanel');
 $('pause').onclick=()=>play.mode==='paused'?resume():pause();
 $('again').onclick=fromTheTop;
 stage.classList.toggle('touch',COARSE);
-$('prompt').textContent=COARSE?'タップして始める':'クリック、またはキーを押して始める';
+$('prompt').textContent=INVITE;
 bindInput(document.body,stage,$('call'),()=>{
  if(upright())return true;
  closePanels();
