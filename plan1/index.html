@@ -63,7 +63,12 @@ body.touch[data-mode=playing] #pad{display:flex}
 #call::after{content:"";position:absolute;inset:16px;border:1.5px solid currentColor;border-radius:50%}
 #songline{position:absolute;left:0;bottom:0;width:100%;height:2px;background:#f4f1e6;opacity:.7;transform:scaleX(0);transform-origin:left}
 #end{position:absolute;left:8%;top:17%;opacity:0;pointer-events:none;color:#fff;text-shadow:0 0 3px #24407c,0 0 9px #24407ccc,0 1px 22px #24407c99;transition:opacity 3s 1s;letter-spacing:.16em}
-[data-mode=ended] #end{opacity:1;pointer-events:auto}
+#stage[data-mode=ended]:not(.lost) #end{opacity:1;pointer-events:auto}
+#over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;opacity:0;pointer-events:none;color:#fffdf4;letter-spacing:.16em;transition:opacity 1s}
+.lost #over{opacity:1;pointer-events:auto}
+.lost #view,.lost #deep{opacity:.3}
+#over p{font-size:2.5em;line-height:1.3}
+#over button{margin-top:1.4em;padding:.7em 0 .5em;font-size:1.2em;border-bottom:1px solid #ffffffd0}
 #turn p{font-size:1.9em}
 #end p{font-size:2.5em;font-weight:300;line-height:1.3}
 #end small,#turn small{opacity:.85;letter-spacing:.3em}
@@ -100,6 +105,10 @@ body[data-era=bit8] #call.near,body[data-era=bit8] #jumpBtn:active,body[data-era
  <section id="end">
   <p>facing sadness</p><small>quthi</small>
   <button id="again">もう一度はじめから</button>
+ </section>
+ <section id="over">
+  <p>時間切れ</p><small>曲が終わるまでに帰れなかった</small>
+  <button id="retry">もう一度はじめから</button>
  </section>
  <i id="songline"></i>
 </main>
@@ -580,10 +589,10 @@ const SUMMIT=makeLevel([[44,0]],{foes:[],noCrew:true,extra:{spawn:{x:352,y:BASE}
 
 const ACTS=[
  {id:'open',kind:'live',scene:'prologue',title:'ライブ'},
- {id:'bit8',kind:'era',scene:'journey',part:'drums',title:'8-bit',gift:'dash',level:BIT8,by:74,meet:80,late:88},
- {id:'bit16',kind:'era',scene:'journey',part:'bass',title:'16-bit',gift:'high',level:BIT16,by:126,meet:132,late:142},
- {id:'works',kind:'era',scene:'journey',part:'eg',title:'3D',gift:'pierce',level:WORKS,by:176,meet:182,late:192},
- {id:'sky',kind:'era',scene:'flight',part:'synth',title:'現代',gift:'glide',level:SUMMIT,by:226,meet:240,late:262},
+ {id:'bit8',kind:'era',scene:'journey',part:'drums',title:'8-bit',gift:'dash',level:BIT8,meet:80},
+ {id:'bit16',kind:'era',scene:'journey',part:'bass',title:'16-bit',gift:'high',level:BIT16,meet:132},
+ {id:'works',kind:'era',scene:'journey',part:'eg',title:'3D',gift:'pierce',level:WORKS,meet:182},
+ {id:'sky',kind:'era',scene:'flight',part:'synth',title:'現代',gift:'glide',level:SUMMIT,meet:240},
  {id:'home',kind:'live',scene:'home',title:'帰還'}
 ];
 const ACT_OF=Object.fromEntries(ACTS.map((a,i)=>[a.id,i]));
@@ -733,6 +742,8 @@ function spawnBoss(id){
  play.aid=[];play.rally=null;play.tally=play.boss.toll;
  for(const m of members)m.swing=-9;
 }
+
+const inView=b=>Math.abs(player.x-b.x)<=VIEW_W-44-b.w/2;
 
 function fire(){
  const p=player;
@@ -962,7 +973,9 @@ function stepBoss(dt,t){
  b.x+=clamp(want,-b.speed*dt,b.speed*dt);
  b.x=clamp(b.x,level.gate-300,level.gate-30);
  b.y=(groundAt(b.x)??b.y+(b.lift??0))-(b.lift??0);
- b.next-=dt;b.since+=dt;
+ b.since+=dt;
+ if(!inView(b)){b.move=null;b.wind=0;b.next=Math.max(b.next,WIND_UP)}
+ else b.next-=dt;
  if(!b.move&&b.next<WIND_UP){b.move=b.moves[b.turn++%b.moves.length];tell('windUp',{move:b.move})}
  b.wind=b.move?clamp(1-b.next/WIND_UP,0,1):0;
  if(b.next<=0){
@@ -1122,7 +1135,7 @@ function stepFlyer(p,dt,t){
  if(p.y<roof){p.y=roof;p.vy=Math.max(p.vy,0)}
 }
 function stepFlight(dt,t){
- const a=actNow(),p=player;
+ const p=player;
  play.fire=Math.max(0,play.fire-dt);
  stepFlyer(p,dt,t);
  if(input.take('callPressed')||input.call)airFire();
@@ -1144,7 +1157,7 @@ function stepFlight(dt,t){
   level.crew.z=Math.min(seat,p.z-FLY.cageAhead);
   if(level.crew.z<seat){level.crew.x=HERO_X+Math.sin(t*1.1)*130;level.crew.y=laneY(level.crew.z)-150}
   $('call').classList.toggle('near',caged());
-  if(t>a.by||p.z<at0(SPAN*FLY.cageBy))freeInFlight(true);
+  if(p.z<at0(SPAN*FLY.cageBy))freeInFlight(true);
  }
  stepAirShots(dt,t);stepShards(t);
  if(play.saved){play.saved.age+=dt;if(play.saved.age>1.2)play.saved=null}
@@ -1296,7 +1309,7 @@ const HALL=(()=>{
   LAMP_X.forEach((x,i)=>{const v=0.35+0.65*beat[PARTS[i>>1]],lean=Math.sin(t*0.45+i*1.3)*18+(160-x)*0.35;MOON.beam(x,24,lean,HUES[i],0.4*v*show);HD.light(ctx,HUES[i],x,24,9,9,v*show);HD.light(ctx,HUES[i],x+lean,BASE+4,24,5,0.5*v*show)});
   HD.light(ctx,'#ff7a3a',160,132,170,34,(0.18+lit*0.22)*show);
   for(const s of STAGE_SPOTS)HD.light(ctx,'#ffa050',s.x,BASE+2,26,6,0.5*show);
-  HD.light(ctx,'#ffe6b0',player.x,BASE+2,28,7,0.6*show);
+  if(!play.bare)HD.light(ctx,'#ffe6b0',player.x,BASE+2,28,7,0.6*show);
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
   if(on){tear(ease(ramp(t,TEAR,TEAR+1.5)),t);grasp(t)}
   ctx.restore();
@@ -1893,6 +1906,7 @@ const eraBit8=(()=>{
   }
  }
  function people(t,blend){
+  if(play.bare)return;
   for(const m of play.band){
    const b=bandPose(m,t),p=held(m.part,{name:b.name,n:b.n},b.name,t),a=cast[m.part][p.name][p.n]??cast[m.part][p.name][0];
    for(const k of ['halo','art'])put(a[k][b.face<0?1:0],sx(b.x)-W/2,sy(b.y)-H+2);
@@ -2694,6 +2708,7 @@ function mateArt(m,t){
  return {art,x:d.x,y:d.y-(joy?hop:0),face:p.face,air:d.air};
 }
 function drawCrew(cam,t,blend){
+ if(play.bare)return;
  const h=heroPose(t,blend),x=h.x*2-cam,y=h.y*2-G.cy+2;
  if(!h.away)haze(x,y-50,60,68,'#7f9fe0',0.42,8);
  for(const m of [...play.band].reverse()){
@@ -3932,7 +3947,7 @@ function look(yaw,up,dist,jolt,t){
 }
 function aim(dt,snap,t){
  if(flying())return follow(dt,snap,t);
- const p=player,b=play.boss,s=p.x*U,py=high(p.y,p.x),arena=b&&b.born>0&&b.dying<1.3?1:0;
+ const p=player,b=play.boss,s=p.x*U,py=high(p.y,p.x),arena=b&&b.born>0&&b.dying<1.3&&inView(b)?1:0;
  eye.fight+=(arena-eye.fight)*(snap?1:1-Math.exp(-2.2*dt));
  const [v,w,u]=along(P.views,clamp(p.x/P.level.end,0,1)),view=n=>lerp(v[n],w[n],u),f=eye.fight;
  if(arena){
@@ -3999,8 +4014,9 @@ function drawPeople(t,blend,dt){
  drawCage(t,dt);turnShards(P,t);
 }
 function drawWalkers(t,blend,dt){
- const h=heroPose(t,blend);
  for(const k of [HEROIC,...PARTS])P.cast[k].visible=false;
+ if(play.bare)return;
+ const h=heroPose(t,blend);
  const hero=P.cast.hero;
  hero.show({name:h.pose,n:h.n,cape:h.cape,x:h.x,y:h.y,d:0,face:h.face},t,dt);hero.visible=!h.blink&&!h.away;
  if(h.away)sync([player],()=>fx('fx_hero',7,new V3(),still({order:9,glow:true})),(p,e)=>{at(h.x,h.y-22,0.2,e.pos);e.size=2.2+0.3*Math.sin(t*30);e.rot=t*4;e.lead=0.6});
@@ -4100,7 +4116,7 @@ function stageOf(place){
   }
  };
 }
-return {gl,scene,lens,way:SPIRAL,works:stageOf(WORKSHOP),night:stageOf(NIGHT)};
+return {gl,scene,lens,way:SPIRAL,get cast(){return HD_KIND.people},works:stageOf(WORKSHOP),night:stageOf(NIGHT)};
 
 })();
 
@@ -4167,8 +4183,10 @@ const MOON=(()=>{
   for(let i=0;i<46;i++)light('#ffffff',seeded(i*3.3)*320,seeded(i*5.1)*70,1.5,1.5,0.5+0.5*Math.sin(t*(1+seeded(i)*3)+i));
   rings(t);wave(t);
   LAMP_X.forEach((x,i)=>{const v=0.35+0.65*beat[PARTS[i>>1]],hue=blend(a.hues[i],b.hues[i],k),lean=lerp(a.lean(i,t),b.lean(i,t),k);beam(x,LAMP_Y,lean,hue,0.42*v);light(hue,x,LAMP_Y,9,9,v);light(hue,x+lean,FLOOR+3,24,5,0.55*v)});
-  for(const m of play.band)light(TINT[m.part],m.at.x,BASE+3,26+beat[m.part]*14,7,0.5);
-  light('#ffe6b0',player.x,BASE+3,28,8,0.7);
+  if(!play.bare){
+   for(const m of play.band)light(TINT[m.part],m.at.x,BASE+3,26+beat[m.part]*14,7,0.5);
+   light('#ffe6b0',player.x,BASE+3,28,8,0.7);
+  }
   ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
   if(!play.bare)cast(t,play.band,{hero:true,gloss:true});
   ctx.globalCompositeOperation='lighter';grains(t);
@@ -4186,7 +4204,7 @@ const GATE=(()=>{
  const pop=u=>1+2.4*(u-1)**3+1.4*(u-1)**2;
  const FINE=384,MORPH=0.5;
  let gl=null,scene,lens,past,next,near,far,people;
- const textureOf=(c,filter)=>{const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=filter;t.wrapS=t.wrapT=THREE.MirroredRepeatWrapping;return t};
+ const textureOf=(c,filter)=>{const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.NoColorSpace;t.generateMipmaps=false;t.minFilter=t.magFilter=filter;return t};
  const VERT='varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
  const SHEET=`varying vec2 vP;uniform sampler2D map;uniform vec3 hole,eye;uniform float thick;
  void main(){
@@ -4199,7 +4217,11 @@ const GATE=(()=>{
    }
    if(d<hole.z+2.){gl_FragColor=vec4(d<hole.z+1.?vec3(.957,.945,.902):vec3(.953,.722,.384),1.);return;}
   }
-  gl_FragColor=vec4(texture2D(map,vP/vec2(320.,180.)+.5).rgb,1.);
+  vec2 q=vP/vec2(320.,180.)+.5,edge=clamp(q,.002,.998),off=abs(q-edge);
+  float far=max(off.x*1.78,off.y);
+  vec3 c=vec3(0.);
+  for(int i=-12;i<=12;i++)c+=textureLod(map,clamp(edge+vec2(off.y,off.x)*float(i)*.025,.002,.998),0.).rgb;
+  gl_FragColor=vec4(c/25.*mix(1.,.62,smoothstep(.15,.7,far)),1.);
  }`;
  const FIGURE='varying vec2 vP;uniform sampler2D map;void main(){vec4 c=texture2D(map,vP/vec2(96.,96.)+.5);if(c.a<.5)discard;c.rgb/=c.a;gl_FragColor=vec4(c.rgb,1.);}';
  const material=(fragmentShader,uniforms)=>new THREE.ShaderMaterial({vertexShader:VERT,fragmentShader,uniforms,side:THREE.DoubleSide});
@@ -4227,7 +4249,7 @@ const GATE=(()=>{
   const size=canvas.width;
   if(gl.domElement.width!==size)gl.setSize(size,size*9/16,false);
   if(board.width!==size){board.width=size;board.height=size*9/16;next.dispose()}
-  past.wrapS=aimAt&&cx>240?THREE.ClampToEdgeWrapping:THREE.MirroredRepeatWrapping;past.dispose();past.needsUpdate=true;
+  past.dispose();past.needsUpdate=true;
   return {from:from.map(q=>flat(q,2)),fallen};
  }
  function dress(who,i,u,t,from){
@@ -4322,23 +4344,21 @@ const JOURNEY={
   play.saved.age+=dt;
   if(play.saved.age>1.6){play.phase='approach';play.saved=null}
  },
- travel(dt,t,a){if(t>a.by)rescue(true)},
  approach(dt,t,a){
-  if(player.x<=level.gate-300&&t<=a.meet)return;
+  if(player.x<=level.gate-300)return;
   spawnBoss(a.id);play.phase='boss';hint(ACTS[play.i+1].kind==='live'?'last':'boss');tell('bossRise',{});
  },
- boss(dt,t,a){
+ boss(){
   const b=play.boss;
-  if(!b.dying&&t>a.late){b.hp=0;b.dying=0.01;SOUND.shatter();tell('bossDown',{})}
   if(b.dying>1.4){
    play.phase='won';play.won=0;SOUND.gate();play.flash=1;
    play.limit=level.gate+64;
    hint('warp');
   }
  },
- won(dt,t,a){
+ won(dt){
   play.won+=dt;
-  if(player.x>=level.gate+24||(play.won>9&&(t>a.late+6||play.won>14)))beginShift();
+  if(player.x>=level.gate+24)beginShift();
  }
 };
 
@@ -4470,7 +4490,7 @@ const play={
  mode:'title',i:0,clock:0,idle:0,over:0,phase:'live',
  cam:{x:0,y:0},limit:1e9,gift:{},fire:0,shotAt:-9,
  shots:[],orbs:[],rings:[],dust:[],chips:[],aid:[],rally:null,hold:0,tally:null,
- boss:null,cage:null,saved:null,shift:null,trail:[],band:[],shards:[],chain:{n:-1,at:-9},got:0,prologue:null,jolt:0,won:0,flash:0,bare:false,
+ boss:null,cage:null,saved:null,shift:null,trail:[],band:[],shards:[],chain:{n:-1,at:-9},got:0,prologue:null,jolt:0,won:0,flash:0,bare:false,lost:false,
  cost:{n:0,sum:0,worst:0}
 };
 const actNow=()=>ACTS[play.i];
@@ -4559,7 +4579,7 @@ function stepCamera(dt){
  let wantX=clamp(player.x-VIEW_W*0.44,0,span);
  let wantY=clamp(foot-VIEW_H*0.70,level.roof,BASE-78);
  let lo=0,hi=0,keep=false;
- if(b&&!b.dying&&b.born>0.25){
+ if(b&&!b.dying&&b.born>0.25&&inView(b)){
   lo=Math.min(player.x-30,b.x-b.w/2-14);hi=Math.max(player.x+30,b.x+b.w/2+14);
   let bl=lo,bh=hi;
   for(const m of play.band){bl=Math.min(bl,m.at.x-20);bh=Math.max(bh,m.at.x+20)}
@@ -4605,12 +4625,11 @@ function heroLook(p,t){
  if(p.run)return ['run',Math.floor(p.run/9)%6,'run',10];
  return ['idle',Math.floor(t*1.6)%2,'hang',4];
 }
-const OFFSTAGE=-9999;
 function heroPose(t,blend){
  const p=player,[pose,n,cape,rate]=heroLook(p,t),k=Math.floor(t*rate)%4;
  return {pose,n,cape,k,neck:NECK[pose][n]??[0,0],face:p.face,
-  x:play.bare?OFFSTAGE:p.px+(p.x-p.px)*blend,y:p.py+(p.y-p.py)*blend-(play.saved&&pose==='joy'?Math.abs(Math.sin(play.saved.age*7.5))*9:0),
-  away:Boolean(p.back),blink:play.bare||p.invuln>0&&Math.floor(t*22)%2===1};
+  x:p.px+(p.x-p.px)*blend,y:p.py+(p.y-p.py)*blend-(play.saved&&pose==='joy'?Math.abs(Math.sin(play.saved.age*7.5))*9:0),
+  away:Boolean(p.back),blink:p.invuln>0&&Math.floor(t*22)%2===1};
 }
 function hits(m,t){
  const v=stemLevel(m.part,t);
@@ -4622,7 +4641,7 @@ function bandPose(m,t){
  const c=CREW[m.part],beat=mixer.opened[m.part]&&hits(m,t)?1:0,glad=t-m.glad<1.2||play.saved?.m===m;
  const [name,n]=glad&&!(actNow().kind==='live'&&c.seated)?['joy',0]
   :actNow().kind!=='live'&&m.moving?['walk',Math.floor(m.run/9)%6]:c.play?.[beat]&&(actNow().kind==='live'||t-m.swing<0.3)?['play',beat]:['stand',beat];
- return {name,n,art:c[name][n],x:play.bare?OFFSTAGE:m.at.x,y:m.at.y-(name==='joy'&&actNow().kind!=='live'?Math.abs(Math.sin(t*7.5+m.at.x))*7:0),face:m.face,part:m.part};
+ return {name,n,art:c[name][n],x:m.at.x,y:m.at.y-(name==='joy'&&actNow().kind!=='live'?Math.abs(Math.sin(t*7.5+m.at.x))*7:0),face:m.face,part:m.part};
 }
 function cagePose(t){
  const c=play.cage;
@@ -4665,6 +4684,7 @@ function paintScene(t,blend){
 }
 function setMode(mode){
  play.mode=mode;stage.dataset.mode=document.body.dataset.mode=mode;
+ play.lost=mode==='ended'&&actNow().id!=='home';stage.classList.toggle('lost',play.lost);
  $('prompt').hidden=mode!=='title'&&mode!=='waiting';
  $('rest').hidden=mode!=='paused';
  if(mode!=='playing')input.release();
@@ -4725,7 +4745,7 @@ function frame(now){
  const gap=now-last||0,dt=Math.min(0.05,gap/1000),playing=play.mode==='playing',asleep=play.mode==='title'||play.mode==='waiting';
  last=now;play.idle+=dt;
  let t=asleep?play.idle:play.clock;
- if(playing||play.mode==='ended'){
+ if(playing||(play.mode==='ended'&&!play.lost)){
   t=play.over=playing?mixer.time():play.over+dt;
   debt+=dt;
   while(debt>=STEP){debt-=STEP;stepWorld(STEP,t-debt)}
@@ -4777,7 +4797,7 @@ function toggleFull(){
 }
 $('full').hidden=!canFull();
 $('full').onclick=toggleFull;
-$('again').onclick=fromTheTop;
+$('again').onclick=$('retry').onclick=fromTheTop;
 stage.classList.toggle('touch',COARSE);
 document.body.classList.toggle('touch',COARSE);
 $('prompt').textContent=INVITE;
